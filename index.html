@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ZEPPPLAY GUIA DEPORTIVA</title>
+  <style>
+    *{box-sizing:border-box;margin:0;padding:0;font-family:Arial,Helvetica,sans-serif}
+    body{min-height:100vh;background:radial-gradient(circle at top,#12315f,#050814 55%,#02040a);color:#fff;padding:18px}
+    .container{max-width:1200px;margin:auto}
+    header{padding:22px;border-radius:24px;background:linear-gradient(135deg,rgba(0,140,255,.22),rgba(255,0,85,.18));box-shadow:0 0 35px rgba(0,140,255,.25);border:1px solid rgba(255,255,255,.12);margin-bottom:18px;text-align:center}
+    h1{font-size:clamp(30px,6vw,58px);letter-spacing:1px;text-transform:uppercase;text-shadow:0 0 18px rgba(0,180,255,.9)}
+    .subtitle{margin-top:8px;color:#d8eaff;font-size:16px}
+    .controls{display:grid;grid-template-columns:1fr 1fr auto;gap:10px;margin:18px 0}
+    input,select,button{border:none;border-radius:14px;padding:14px;font-size:15px;outline:none}
+    input,select{background:rgba(255,255,255,.1);color:#fff;border:1px solid rgba(255,255,255,.14)}
+    option{color:#000}
+    button{background:linear-gradient(135deg,#00a3ff,#ff005d);color:white;font-weight:800;cursor:pointer;box-shadow:0 0 18px rgba(0,163,255,.35)}
+    button:hover{filter:brightness(1.15)}
+    .brand-pill{border-radius:14px;padding:14px;font-size:15px;background:rgba(255,255,255,.1);color:#fff;border:1px solid rgba(255,255,255,.14);font-weight:900;text-align:center;letter-spacing:.5px;text-shadow:0 0 12px rgba(0,180,255,.8)}
+    .status{margin:10px 0 16px;color:#b9d8ff;font-size:14px;text-align:center}
+    .grid{display:grid;gap:14px}
+    .event{display:grid;grid-template-columns:90px 1fr 180px;gap:14px;align-items:center;padding:16px;border-radius:20px;background:linear-gradient(135deg,rgba(255,255,255,.1),rgba(255,255,255,.035));border:1px solid rgba(255,255,255,.12);box-shadow:0 8px 24px rgba(0,0,0,.25)}
+    .time{font-size:24px;font-weight:900;color:#6ed6ff;text-align:center;text-shadow:0 0 12px rgba(0,170,255,.7)}
+    .title{font-size:18px;font-weight:800;margin-bottom:6px}
+    .desc{font-size:13px;color:#c8d6ea;line-height:1.35;max-height:3.8em;overflow:hidden}
+    .channel{font-weight:800;text-align:right;color:#ffd76e}
+    .day-title{margin:22px 0 10px;font-size:24px;font-weight:900;text-transform:uppercase;color:#fff;border-left:6px solid #00a3ff;padding-left:12px}
+    .empty{padding:30px;text-align:center;border-radius:20px;background:rgba(255,255,255,.08);color:#c8d6ea}
+    footer{text-align:center;margin-top:22px;color:#7e93b7;font-size:12px}
+    @media(max-width:760px){.controls{grid-template-columns:1fr}.event{grid-template-columns:1fr}.time{text-align:left}.channel{text-align:left}.title{font-size:16px}}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>ZEPPPLAY GUIA DEPORTIVA</h1>
+      <div class="subtitle">Autoactualizable desde EPG XML · Horario España</div>
+    </header>
+
+    <div class="controls">
+      <input id="epgUrl" type="hidden" value="https://raw.githubusercontent.com/davidmuma/EPG_dobleM/master/guiatv.xml" />
+      <div class="brand-pill">ZEPPPLAY GUIA</div>
+      <input id="search" placeholder="Buscar deporte, equipo, canal..." />
+      <button onclick="loadEPG(true)">Actualizar</button>
+    </div>
+
+    <div class="controls">
+      <select id="dayFilter" onchange="renderEvents()">
+        <option value="all">Todos los días</option>
+        <option value="today">Hoy</option>
+        <option value="tomorrow">Mañana</option>
+      </select>
+      <select id="sportFilter" onchange="renderEvents()">
+        <option value="all">Todos los deportes</option>
+        <option value="fútbol">Fútbol</option>
+        <option value="baloncesto">Baloncesto</option>
+        <option value="tenis">Tenis</option>
+        <option value="motor">Motor</option>
+        <option value="mma">MMA / UFC</option>
+        <option value="rugby">Rugby</option>
+        <option value="beisbol">Béisbol</option>
+      </select>
+      <button onclick="clearFilters()">Limpiar filtros</button>
+    </div>
+
+    <div id="status" class="status">Cargando guía...</div>
+    <div id="events" class="grid"></div>
+    <footer>La guía se actualiza automáticamente al abrir la web y cada 30 minutos.</footer>
+  </div>
+
+<script>
+let allEvents = [];
+
+const SPORTS_WORDS = [
+  'fútbol','football','laliga','liga','champions','europa league','conference league','premier','serie a','bundesliga','ligue 1','copa','libertadores','sudamericana','mls',
+  'baloncesto','basket','nba','acb','euroleague','wnba',
+  'tenis','tennis','roland garros','wimbledon','atp','wta',
+  'formula 1','f1','motogp','moto gp','nascar','indycar','motor',
+  'ufc','mma','boxeo','boxing',
+  'rugby','nfl','mlb','beisbol','béisbol','nhl','hockey','golf','dardos','padel','pádel','ciclismo'
+];
+
+function parseXmltvDate(value){
+  if(!value) return null;
+  const m = value.match(/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})\s*([+-]\d{4})?/);
+  if(!m) return null;
+  const [,Y,Mo,D,H,Mi,S,zone] = m;
+  if(zone){
+    const z = zone.slice(0,3) + ':' + zone.slice(3);
+    return new Date(`${Y}-${Mo}-${D}T${H}:${Mi}:${S}${z}`);
+  }
+  return new Date(`${Y}-${Mo}-${D}T${H}:${Mi}:${S}`);
+}
+
+function cleanText(t){return (t || '').replace(/\s+/g,' ').trim();}
+function isSport(text){text = text.toLowerCase(); return SPORTS_WORDS.some(w => text.includes(w));}
+function fmtTime(d){return d.toLocaleTimeString('es-ES',{hour:'2-digit',minute:'2-digit'});}
+function fmtDay(d){return d.toLocaleDateString('es-ES',{weekday:'long',day:'2-digit',month:'2-digit',year:'numeric'}).toUpperCase();}
+function ymd(d){return d.toLocaleDateString('sv-SE');}
+
+async function loadEPG(manual=false){
+  const status = document.getElementById('status');
+  const url = document.getElementById('epgUrl').value.trim();
+  status.textContent = manual ? 'Actualizando guía...' : 'Cargando guía...';
+  document.getElementById('events').innerHTML = '';
+  try{
+    const proxyUrl = 'https://api.allorigins.win/raw?url=' + encodeURIComponent(url);
+    let res = await fetch(url).catch(()=>null);
+    if(!res || !res.ok) res = await fetch(proxyUrl);
+    if(!res.ok) throw new Error('No se pudo cargar la EPG');
+    const xmlText = await res.text();
+    const xml = new DOMParser().parseFromString(xmlText,'application/xml');
+
+    const channels = {};
+    xml.querySelectorAll('channel').forEach(ch=>{
+      const id = ch.getAttribute('id');
+      const name = cleanText(ch.querySelector('display-name')?.textContent || id);
+      channels[id] = name;
+    });
+
+    const now = new Date();
+    const max = new Date(now.getTime() + 7*24*60*60*1000);
+    allEvents = [...xml.querySelectorAll('programme')].map(p=>{
+      const start = parseXmltvDate(p.getAttribute('start'));
+      const stop = parseXmltvDate(p.getAttribute('stop'));
+      const channel = channels[p.getAttribute('channel')] || p.getAttribute('channel') || '';
+      const title = cleanText(p.querySelector('title')?.textContent || 'Evento sin título');
+      const desc = cleanText(p.querySelector('desc')?.textContent || '');
+      return {start,stop,channel,title,desc,full:(title+' '+desc+' '+channel).toLowerCase()};
+    }).filter(e => e.start && e.start >= now && e.start <= max && isSport(e.full))
+      .sort((a,b)=>a.start-b.start);
+
+    status.textContent = `Eventos deportivos encontrados: ${allEvents.length} · Última actualización: ${new Date().toLocaleString('es-ES')}`;
+    renderEvents();
+  }catch(err){
+    status.textContent = 'Error al cargar la EPG. Revisa la URL XML o prueba subiendo la web a GitHub Pages/Netlify.';
+    document.getElementById('events').innerHTML = '<div class="empty">No se pudo cargar la guía.</div>';
+  }
+}
+
+function renderEvents(){
+  const box = document.getElementById('events');
+  const q = document.getElementById('search').value.toLowerCase().trim();
+  const day = document.getElementById('dayFilter').value;
+  const sport = document.getElementById('sportFilter').value;
+  const today = ymd(new Date());
+  const tomorrowDate = new Date(); tomorrowDate.setDate(tomorrowDate.getDate()+1);
+  const tomorrow = ymd(tomorrowDate);
+
+  let list = allEvents.filter(e=>{
+    if(q && !e.full.includes(q)) return false;
+    if(sport !== 'all' && !e.full.includes(sport)) return false;
+    if(day === 'today' && ymd(e.start) !== today) return false;
+    if(day === 'tomorrow' && ymd(e.start) !== tomorrow) return false;
+    return true;
+  });
+
+  if(!list.length){ box.innerHTML = '<div class="empty">No hay eventos con esos filtros.</div>'; return; }
+
+  let html = '', currentDay = '';
+  list.forEach(e=>{
+    const d = fmtDay(e.start);
+    if(d !== currentDay){ currentDay = d; html += `<div class="day-title">${d}</div>`; }
+    html += `<div class="event">
+      <div class="time">${fmtTime(e.start)}</div>
+      <div><div class="title">${e.title}</div><div class="desc">${e.desc || 'Programación deportiva'}</div></div>
+      <div class="channel">${e.channel}</div>
+    </div>`;
+  });
+  box.innerHTML = html;
+}
+
+function clearFilters(){
+  document.getElementById('search').value='';
+  document.getElementById('dayFilter').value='all';
+  document.getElementById('sportFilter').value='all';
+  renderEvents();
+}
+
+document.getElementById('search').addEventListener('input', renderEvents);
+loadEPG();
+setInterval(()=>loadEPG(false), 30*60*1000);
+</script>
+</body>
+</html>
